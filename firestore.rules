@@ -1,12 +1,29 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isSignedIn() { return request.auth != null; }
-    function getGroup(groupId) { return get(/databases/$(database)/documents/groups/$(groupId)).data; }
-    function isOwner(groupId) { return isSignedIn() && request.auth.uid == getGroup(groupId).ownerId; }
-    function isApprovedEditor(groupId) { return isSignedIn() && request.auth.uid in getGroup(groupId).approvedEditors; }
-    function canEdit(groupId) { return isOwner(groupId) || isApprovedEditor(groupId); }
 
+    // ── Helper functions ────────────────────────────────────────────────
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function getGroup(groupId) {
+      return get(/databases/$(database)/documents/groups/$(groupId)).data;
+    }
+
+    function isOwner(groupId) {
+      return isSignedIn() && request.auth.uid == getGroup(groupId).ownerId;
+    }
+
+    function isApprovedEditor(groupId) {
+      return isSignedIn() && request.auth.uid in getGroup(groupId).approvedEditors;
+    }
+
+    function canEdit(groupId) {
+      return isOwner(groupId) || isApprovedEditor(groupId);
+    }
+
+    // ── Private User Preferences & Vault Metadata ──────────────────────
     match /users/{uid} {
       allow read: if isSignedIn() && request.auth.uid == uid;
       allow create: if isSignedIn() && request.auth.uid == uid;
@@ -14,6 +31,55 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ── Public Group Profiles (displayName & avatar only) ───────────────
+    match /public_profiles/{uid} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && request.auth.uid == uid;
+      allow update: if isSignedIn() && request.auth.uid == uid;
+      allow delete: if false;
+    }
+
+    // ── Groups ──────────────────────────────────────────────────────────
+    match /groups/{groupId} {
+      // Anyone can read groups (public ledger viewing)
+      allow read: if true;
+
+      allow create: if isSignedIn()
+        && request.auth.token.firebase.sign_in_provider != 'anonymous'
+        && request.resource.data.ownerId == request.auth.uid;
+
+      // Only the owner can update group metadata (cannot transfer ownership)
+      allow update: if isOwner(groupId)
+        && request.resource.data.ownerId == resource.data.ownerId;
+
+      // Groups can be deleted by the owner
+      allow delete: if isOwner(groupId);
+
+      // ── Transactions ────────────────────────────────────────────────
+      match /transactions/{txId} {
+        allow read: if true;
+        allow create: if canEdit(groupId);
+        allow update: if canEdit(groupId);
+        allow delete: if isOwner(groupId);
+      }
+
+      // ── Access Requests ─────────────────────────────────────────────
+      match /accessRequests/{requestUid} {
+        allow read: if isSignedIn() && (
+          request.auth.uid == requestUid || isOwner(groupId)
+        );
+
+        allow create: if isSignedIn()
+          && request.auth.uid == requestUid
+          && request.resource.data.uid == requestUid
+          && request.resource.data.status == 'pending';
+
+        allow update: if isOwner(groupId);
+        allow delete: if isOwner(groupId);
+      }
+    }
+
+    // ── Personal Root Collections ───────────────────────────────────────
     match /transactions/{txId} {
       allow read: if isSignedIn() && resource.data.user_id == request.auth.uid;
       allow create: if isSignedIn() && request.resource.data.user_id == request.auth.uid;
@@ -21,37 +87,18 @@ service cloud.firestore {
       allow delete: if isSignedIn() && resource.data.user_id == request.auth.uid;
     }
 
-    match /portfolio/{itemId} {
+    match /portfolio/{docId} {
       allow read: if isSignedIn() && resource.data.user_id == request.auth.uid;
       allow create: if isSignedIn() && request.resource.data.user_id == request.auth.uid;
       allow update: if isSignedIn() && resource.data.user_id == request.auth.uid && request.resource.data.user_id == request.auth.uid;
       allow delete: if isSignedIn() && resource.data.user_id == request.auth.uid;
     }
 
-    match /portfolio_history/{id} {
+    match /portfolio_history/{docId} {
       allow read: if isSignedIn() && resource.data.user_id == request.auth.uid;
       allow create: if isSignedIn() && request.resource.data.user_id == request.auth.uid;
       allow update: if isSignedIn() && resource.data.user_id == request.auth.uid && request.resource.data.user_id == request.auth.uid;
       allow delete: if isSignedIn() && resource.data.user_id == request.auth.uid;
-    }
-
-    match /groups/{groupId} {
-      allow read: if isSignedIn() && (canEdit(groupId) || (resource.data.members != null && request.auth.uid in resource.data.members));
-      allow create: if isSignedIn() && request.resource.data.ownerId == request.auth.uid;
-      allow update: if isOwner(groupId) && request.resource.data.ownerId == resource.data.ownerId;
-      allow delete: if false;
-      match /transactions/{txId} {
-        allow read: if isSignedIn() && (canEdit(groupId) || (getGroup(groupId).members != null && request.auth.uid in getGroup(groupId).members));
-        allow create: if canEdit(groupId);
-        allow update: if canEdit(groupId) && request.resource.data.amount == resource.data.amount && request.resource.data.paidBy == resource.data.paidBy;
-        allow delete: if isOwner(groupId);
-      }
-      match /accessRequests/{requestUid} {
-        allow read: if isSignedIn() && (request.auth.uid == requestUid || isOwner(groupId));
-        allow create: if isSignedIn() && request.auth.uid == requestUid && request.resource.data.uid == requestUid && request.resource.data.status == 'pending';
-        allow update: if isOwner(groupId);
-        allow delete: if false;
-      }
     }
   }
 }
