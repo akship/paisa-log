@@ -25,7 +25,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex h-screen min-h-[600px] w-full flex-col items-center justify-center bg-background relative overflow-hidden">
+    <div className="flex min-h-screen w-full flex-col items-center justify-center bg-background relative overflow-x-hidden py-10">
       {/* Background decorations */}
       <div className="absolute top-[-10%] left-[-10%] h-[40%] w-[40%] rounded-full bg-primary/10 blur-[120px]"></div>
       <div className="absolute bottom-[-10%] right-[-10%] h-[40%] w-[40%] rounded-full bg-tertiary/10 blur-[120px]"></div>
