@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Inter, Manrope } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/lib/firebase/auth";
+import { AuthProvider as SharedAuthProvider } from "@/context/AuthContext";
+import ToastProvider from "@/components/ui/Toast";
 import EncryptionGate from "@/components/auth/EncryptionGate";
 import { Toaster } from "react-hot-toast";
 import MouseTracker from "@/components/ui/MouseTracker";
@@ -74,26 +76,30 @@ export default function RootLayout({
     >
       <body className="min-h-screen flex flex-col font-sans" suppressHydrationWarning>
         <AuthProvider>
-          <MouseTracker />
-          <EncryptionGate>
-            {children}
-          </EncryptionGate>
-          <Toaster 
-            position="bottom-right"
-            toastOptions={{
-              style: {
-                background: '#060912',
-                color: '#fff',
-                border: '1px solid rgba(255,255,255,0.1)',
-                backdropFilter: 'blur(10px)',
-                borderRadius: '16px',
-                fontSize: '12px',
-                fontWeight: 'bold',
-                textTransform: 'uppercase',
-                letterSpacing: '0.1em',
-              },
-            }}
-          />
+          <SharedAuthProvider>
+            <ToastProvider>
+              <MouseTracker />
+              <EncryptionGate>
+                {children}
+              </EncryptionGate>
+              <Toaster 
+                position="bottom-right"
+                toastOptions={{
+                  style: {
+                    background: '#060912',
+                    color: '#fff',
+                    border: '1px solid rgba(255,255,255,0.1)',
+                    backdropFilter: 'blur(10px)',
+                    borderRadius: '16px',
+                    fontSize: '12px',
+                    fontWeight: 'bold',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.1em',
+                  },
+                }}
+              />
+            </ToastProvider>
+          </SharedAuthProvider>
         </AuthProvider>
         <div id="datepicker-portal" className="relative z-[99999]" />
       </body>
