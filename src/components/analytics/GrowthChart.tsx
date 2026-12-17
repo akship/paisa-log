@@ -15,25 +15,37 @@ import { formatINR } from "@/lib/utils";
 import { PortfolioSnapshot } from "@/lib/firebase/firestore";
 import { format } from "date-fns";
 
-type ChartEntry = PortfolioSnapshot & { delta: number | null; pct: number | null };
+type ChartEntry = PortfolioSnapshot & {
+  dateLabel: string;
+  delta: number | null;
+  pct: number | null;
+};
 
 interface GrowthChartProps {
   data: PortfolioSnapshot[];
 }
 
 export default function GrowthChart({ data }: GrowthChartProps) {
-  // Sort data by timestamp and filter out un-decryptable snapshots
+  // Sort saved ledger snapshots strictly chronologically and filter out un-decryptable entries
   const rawSorted = [...data]
     .filter(s => s.totalNetWorth !== -1)
-    .sort((a, b) => a.monthYear.localeCompare(b.monthYear));
+    .sort((a, b) => {
+      const aMs = a.timestamp ? new Date(a.timestamp).getTime() : 0;
+      const bMs = b.timestamp ? new Date(b.timestamp).getTime() : 0;
+      if (aMs !== bMs) return aMs - bMs;
+      return a.monthYear.localeCompare(b.monthYear);
+    });
 
-  // Enrich each point with delta / pct vs. previous snapshot
+  // Enrich each point with date label and delta / pct vs. previous snapshot
   const sortedData: ChartEntry[] = rawSorted.map((s, i) => {
-    if (i === 0) return { ...s, delta: null, pct: null };
+    const ts = s.timestamp ? new Date(s.timestamp) : null;
+    const dateLabel =
+      ts && !Number.isNaN(ts.getTime()) ? format(ts, "dd MMM yy") : s.monthYear;
+    if (i === 0) return { ...s, dateLabel, delta: null, pct: null };
     const prev = rawSorted[i - 1].totalNetWorth;
     const delta = s.totalNetWorth - prev;
     const pct = prev !== 0 ? (delta / prev) * 100 : null;
-    return { ...s, delta, pct };
+    return { ...s, dateLabel, delta, pct };
   });
 
 
@@ -45,7 +57,7 @@ export default function GrowthChart({ data }: GrowthChartProps) {
       return (
       <div className="glass-card border-white/10 p-5 rounded-3xl shadow-2xl bg-background/95 backdrop-blur-2xl animate-in fade-in zoom-in duration-200 min-w-[220px]">
           <p className="text-white/40 font-bold text-[10px] uppercase tracking-widest mb-3">
-            {entry.monthYear}
+            {entry.dateLabel}
           </p>
           
           <div className="space-y-3">
@@ -160,7 +172,7 @@ export default function GrowthChart({ data }: GrowthChartProps) {
           </defs>
           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="white" opacity={0.03} />
           <XAxis 
-            dataKey="monthYear" 
+            dataKey="dateLabel" 
             axisLine={false}
             tickLine={false}
             tick={{ fill: 'rgba(255,255,255,0.2)', fontSize: 10, fontWeight: 700 }}

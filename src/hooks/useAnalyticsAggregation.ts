@@ -17,9 +17,9 @@ export function useAnalyticsAggregation(filteredTransactions: Transaction[], dat
       const isIncome = tx.type === "income";
 
       // Consolidated Category Logic
-      // 1. All income goes to "Income"
+      // 1. All credit transactions group under "Total Credits"
       // 2. Expenses keep their original category
-      const targetCat = isIncome ? "Total Inflow" : tx.category;
+      const targetCat = isIncome ? "Total Credits" : tx.category;
 
       if (!transactionsByCategory[targetCat]) transactionsByCategory[targetCat] = [];
       transactionsByCategory[targetCat].push(tx);

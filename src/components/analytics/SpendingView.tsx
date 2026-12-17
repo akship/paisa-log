@@ -29,7 +29,7 @@ export default function SpendingView({
   transactionsByCategory,
   activeCategoryId,
   setActiveCategoryId,
-  setEditingTx
+  setEditingTx,
 }: SpendingViewProps) {
   
   const savingsTotal = incomeTotal - expenseTotal;
@@ -76,10 +76,12 @@ export default function SpendingView({
 
   if (filteredTransactions.length === 0) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center text-center p-10 md:p-20 glass-card rounded-[3rem] border-white/5">
-        <Activity className="h-16 w-16 text-white/5 mb-8" />
-        <h3 className="text-3xl font-black text-white/50 tracking-tight font-display mb-2">No data found</h3>
-        <p className="text-white/20 text-lg font-medium max-w-sm">No transactions recorded for this period.</p>
+      <div className="flex flex-col gap-8 pb-32">
+        <div className="flex-1 flex flex-col items-center justify-center text-center p-10 md:p-20 glass-card rounded-[3rem] border-white/5">
+          <Activity className="h-16 w-16 text-white/5 mb-8" />
+          <h3 className="text-3xl font-black text-white/50 tracking-tight font-display mb-2">No data found</h3>
+          <p className="text-white/20 text-lg font-medium max-w-sm">No transactions recorded for this period.</p>
+        </div>
       </div>
     );
   }
@@ -153,10 +155,10 @@ export default function SpendingView({
             })}
           </div>
 
-          {/* Income Categories */}
+          {/* Credit Categories */}
           <div className="space-y-4 pt-4 border-t border-white/5">
             <div className="px-2 flex items-center justify-between">
-              <h4 className="text-[10px] font-black text-blue-500/60 uppercase tracking-[0.3em]">Total Inflow</h4>
+              <h4 className="text-[10px] font-black text-blue-500/60 uppercase tracking-[0.3em]">Total Credits</h4>
               <span className="text-[9px] font-bold text-white/20 uppercase tracking-widest text-shadow-glow-secondary">Consolidated View</span>
             </div>
             {Object.entries(incomeByCategory).sort((a,b) => b[1] - a[1]).map(([cat, val]) => (

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
+import { format } from "date-fns";
 import { Plus, X, ArrowUpRight, ArrowDownRight } from "lucide-react";
 import { formatINR } from "@/lib/utils";
 import { addTransaction, updateTransaction, checkDuplicateTransaction, Transaction } from "@/lib/firebase/firestore";
@@ -16,9 +17,17 @@ interface Props {
   isOpen: boolean;
   onClose: () => void;
   initialData?: Transaction | null;
+  defaultType?: "income" | "expense";
+  defaultCategory?: string;
 }
 
-export default function AddTransactionModal({ isOpen, onClose, initialData }: Props) {
+export default function AddTransactionModal({
+  isOpen,
+  onClose,
+  initialData,
+  defaultType = "expense",
+  defaultCategory,
+}: Props) {
   const { user, encryptionKey } = useAuth();
   const { confirm } = useModal();
   const [mounted, setMounted] = useState(false);
@@ -28,7 +37,7 @@ export default function AddTransactionModal({ isOpen, onClose, initialData }: Pr
   const [amount, setAmount] = useState("");
   const [category, setCategory] = useState("");
   const [description, setDescription] = useState("");
-  const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(() => format(new Date(), "yyyy-MM-dd"));
 
   const [loading, setLoading] = useState(false);
   const [suggestions, setSuggestions] = useState<{ desc: string, cat: string }[]>([]);
@@ -74,14 +83,15 @@ export default function AddTransactionModal({ isOpen, onClose, initialData }: Pr
       setAmount(initialData.amount.toString());
       setCategory(initialData.category);
       setDescription(initialData.description || "");
-      setDate(new Date(initialData.timestamp).toISOString().split('T')[0]);
+      setDate(format(new Date(initialData.timestamp), "yyyy-MM-dd"));
     } else if (isOpen) {
-      setType("expense");
+      setType(defaultType);
       setAmount("");
+      setCategory(defaultCategory || "");
       setDescription("");
-      setDate(new Date().toISOString().split('T')[0]);
+      setDate(format(new Date(), "yyyy-MM-dd"));
     }
-  }, [initialData, isOpen]);
+  }, [initialData, isOpen, defaultType, defaultCategory]);
 
   // Generate suggestions from recent history
   useEffect(() => {
@@ -137,7 +147,8 @@ export default function AddTransactionModal({ isOpen, onClose, initialData }: Pr
     if (!user || !amount || isNaN(Number(amount))) return;
 
     const numAmount = Math.floor(Number(amount));
-    const txDate = new Date(date);
+    const [y, m, d] = date.split("-").map(Number);
+    const txDate = y && m && d ? new Date(y, m - 1, d, 12, 0, 0) : new Date(date);
 
     if (!initialData) {
       setLoading(true);
@@ -203,7 +214,14 @@ export default function AddTransactionModal({ isOpen, onClose, initialData }: Pr
           <div className="grid grid-cols-2 rounded-2xl bg-white/[0.03] p-1.5 mb-6 border border-white/5 relative">
             <button
               type="button"
-              onClick={() => setType("expense")}
+              onClick={() => {
+                setType("expense");
+                if (initialData && initialData.type === "expense") {
+                  setCategory(initialData.category);
+                } else {
+                  setCategory("");
+                }
+              }}
               className={`flex items-center justify-center gap-2.5 rounded-xl py-2.5 text-[10px] font-black uppercase tracking-[0.15em] transition-all duration-500 relative overflow-hidden ${type === "expense"
                   ? "bg-white/10 text-white shadow-[inset_0_0_20px_rgba(255,255,255,0.05)] border border-white/10"
                   : "text-on-surface-variant/40 hover:text-on-surface hover:bg-white/5 border border-transparent"
@@ -214,14 +232,21 @@ export default function AddTransactionModal({ isOpen, onClose, initialData }: Pr
             </button>
             <button
               type="button"
-              onClick={() => setType("income")}
+              onClick={() => {
+                setType("income");
+                if (initialData && initialData.type === "income") {
+                  setCategory(initialData.category);
+                } else {
+                  setCategory("");
+                }
+              }}
               className={`flex items-center justify-center gap-2.5 rounded-xl py-2.5 text-[10px] font-black uppercase tracking-[0.15em] transition-all duration-500 relative overflow-hidden ${type === "income"
                   ? "bg-white/10 text-white shadow-[inset_0_0_20px_rgba(255,255,255,0.05)] border border-white/10"
                   : "text-on-surface-variant/40 hover:text-on-surface hover:bg-white/5 border border-transparent"
                 }`}
             >
               {type === "income" && <div className="absolute inset-0 bg-secondary/10 animate-pulse" />}
-              <ArrowDownRight className={`h-3.5 w-3.5 stroke-[3px] transition-colors ${type === "income" ? "text-secondary" : ""}`} /> Inflow
+              <ArrowDownRight className={`h-3.5 w-3.5 stroke-[3px] transition-colors ${type === "income" ? "text-secondary" : ""}`} /> Credits
             </button>
           </div>
 

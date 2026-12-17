@@ -6,10 +6,21 @@ import { ArrowUpRight, ArrowDownRight, IndianRupee } from "lucide-react";
 import { formatINR } from "@/lib/utils";
 import { useData } from "@/lib/DataContext";
 
-export default function SummaryGrid() {
+interface SummaryGridProps {
+  incomeOverride?: number;
+  expenseOverride?: number;
+  periodLabel?: string;
+}
+
+export default function SummaryGrid({
+  incomeOverride,
+  expenseOverride,
+  periodLabel,
+}: SummaryGridProps = {}) {
   const { currentMonthStats: stats } = useData();
 
-  const { income, expense } = stats;
+  const income = incomeOverride !== undefined ? incomeOverride : stats.income;
+  const expense = expenseOverride !== undefined ? expenseOverride : stats.expense;
 
   return (
     <motion.div
@@ -19,7 +30,7 @@ export default function SummaryGrid() {
       className="flex flex-col gap-3 md:gap-6"
     >
       <div className="grid grid-cols-2 md:grid-cols-2 gap-3 md:gap-5">
-        {/* Income Analysis Card */}
+        {/* Credits Analysis Card */}
         <motion.div
           initial={{ opacity: 0, x: -20 }}
           animate={{ opacity: 1, x: 0 }}
@@ -38,8 +49,8 @@ export default function SummaryGrid() {
               className="glass-card glass-interactive p-2.5 md:p-4 h-[90px] md:h-[150px] flex flex-col relative overflow-hidden border-secondary/10 group-hover/card:border-secondary/30 transition-colors duration-500"
             >
               <div className="absolute inset-0 bg-gradient-to-br from-secondary/5 via-transparent to-transparent opacity-0 group-hover/card:opacity-100 transition-opacity duration-700" />
-              <div className="absolute right-2 top-2 p-1 md:p-2 bg-secondary/10 rounded-xl border border-secondary/20 md:block hidden group-hover/card:bg-secondary/20 transition-colors shadow-glow-secondary/20">
-                <ArrowDownRight className="h-4 w-4 text-secondary group-hover/card:scale-110 transition-transform duration-500" />
+              <div className="absolute right-2.5 top-2.5 p-1.5 md:p-2 bg-secondary/10 rounded-xl border border-secondary/20 group-hover/card:bg-secondary/20 transition-colors shadow-glow-secondary/20">
+                <ArrowDownRight className="h-3.5 w-3.5 md:h-4 md:w-4 text-secondary group-hover/card:scale-110 transition-transform duration-500" />
               </div>
               <motion.div
                 className="absolute right-[10%] bottom-[8%] pointer-events-none"
@@ -51,7 +62,14 @@ export default function SummaryGrid() {
               >
                 <IndianRupee className="h-24 w-24 text-secondary" />
               </motion.div>
-              <p className="text-[10px] md:text-xs font-black text-secondary uppercase tracking-[0.2em] md:tracking-[0.3em] mb-1 opacity-80 group-hover/card:opacity-100 transition-opacity">Inflow</p>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <p className="text-[10px] md:text-xs font-black text-secondary uppercase tracking-[0.2em] md:tracking-[0.3em] opacity-80 group-hover/card:opacity-100 transition-opacity">Credits</p>
+                {periodLabel && (
+                  <span className="hidden md:inline-block text-[9px] font-medium text-white/40 truncate pr-8">
+                    {periodLabel}
+                  </span>
+                )}
+              </div>
               <h2 className="text-xl md:text-4xl font-bold tracking-tight text-on-surface font-display truncate">
                 <span className="opacity-20 mr-0.5 font-normal text-sm md:text-lg">₹</span>{formatINR(income).replace('₹', '')}
               </h2>
@@ -88,8 +106,8 @@ export default function SummaryGrid() {
               className="glass-card glass-interactive p-2.5 md:p-4 h-[90px] md:h-[150px] flex flex-col relative overflow-hidden border-tertiary/10 group-hover/card:border-tertiary/30 transition-colors duration-500"
             >
               <div className="absolute inset-0 bg-gradient-to-br from-tertiary/5 via-transparent to-transparent opacity-0 group-hover/card:opacity-100 transition-opacity duration-700" />
-              <div className="absolute right-2 top-2 p-1 md:p-2 bg-tertiary/10 rounded-xl border border-tertiary/20 md:block hidden group-hover/card:bg-tertiary/20 transition-colors shadow-glow-tertiary/20">
-                <ArrowUpRight className="h-4 w-4 text-tertiary group-hover/card:scale-110 transition-transform duration-500" />
+              <div className="absolute right-2.5 top-2.5 p-1.5 md:p-2 bg-tertiary/10 rounded-xl border border-tertiary/20 group-hover/card:bg-tertiary/20 transition-colors shadow-glow-tertiary/20">
+                <ArrowUpRight className="h-3.5 w-3.5 md:h-4 md:w-4 text-tertiary group-hover/card:scale-110 transition-transform duration-500" />
               </div>
               <motion.div
                 className="absolute right-[10%] bottom-[8%] pointer-events-none"
@@ -101,7 +119,14 @@ export default function SummaryGrid() {
               >
                 <IndianRupee className="h-24 w-24 text-tertiary" />
               </motion.div>
-              <p className="text-[10px] md:text-xs font-black text-tertiary uppercase tracking-[0.2em] md:tracking-[0.3em] mb-1 opacity-80 group-hover/card:opacity-100 transition-opacity">Expense</p>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <p className="text-[10px] md:text-xs font-black text-tertiary uppercase tracking-[0.2em] md:tracking-[0.3em] opacity-80 group-hover/card:opacity-100 transition-opacity">Expense</p>
+                {periodLabel && (
+                  <span className="hidden md:inline-block text-[9px] font-medium text-white/40 truncate pr-8">
+                    {periodLabel}
+                  </span>
+                )}
+              </div>
               <h2 className="text-xl md:text-4xl font-bold tracking-tight text-on-surface font-display truncate">
                 <span className="opacity-20 mr-0.5 font-normal text-sm md:text-lg">₹</span>{formatINR(expense).replace('₹', '')}
               </h2>

@@ -138,7 +138,7 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
     return calculatePortfolioTotals(portfolioItems);
   }, [portfolioItems]);
 
-  const SNAPSHOT_COOLDOWN_DAYS = 15;
+  const SNAPSHOT_COOLDOWN_DAYS = 2;
 
   const metrics = useMemo(() => {
     if (portfolioHistory.length === 0) {
@@ -156,73 +156,56 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
     }
 
     const currentMonthYear = format(new Date(), "yyyy-MM");
-    
-    // Sort history once for all subsequent calculations
-    const sortedHistory = [...portfolioHistory].sort((a, b) => a.monthYear.localeCompare(b.monthYear));
+
+    const getSnapMs = (s: PortfolioSnapshot) =>
+      s.timestamp instanceof Date ? s.timestamp.getTime() : new Date(s.timestamp as any).getTime();
+
+    // Sort snapshots strictly in chronological order (oldest -> newest)
+    const sortedHistory = [...portfolioHistory].sort((a, b) => {
+      const diff = getSnapMs(a) - getSnapMs(b);
+      if (diff !== 0) return diff;
+      return (a.monthYear || "").localeCompare(b.monthYear || "");
+    });
     const validHistory = sortedHistory.filter(s => s.totalNetWorth !== -1);
 
-    // --- 15-day cooldown logic ---
-    // Find the most-recent snapshot (by actual timestamp) among valid ones
-    const latestSnapshot = validHistory.length > 0
-      ? validHistory.reduce((newest, s) => {
-          const t = s.timestamp instanceof Date ? s.timestamp.getTime() : new Date(s.timestamp).getTime();
-          const nt = newest.timestamp instanceof Date ? newest.timestamp.getTime() : new Date(newest.timestamp).getTime();
-          return t > nt ? s : newest;
-        })
-      : null;
+    const latestSnapshot = validHistory.length > 0 ? validHistory[validHistory.length - 1] : null;
 
-    const now = Date.now();
-    const latestTs = latestSnapshot?.timestamp
-      ? (latestSnapshot.timestamp instanceof Date ? latestSnapshot.timestamp.getTime() : new Date(latestSnapshot.timestamp as any).getTime())
+    const nowDate = new Date();
+    const todayStartMs = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate()).getTime();
+    const latestDate = latestSnapshot?.timestamp ? new Date(latestSnapshot.timestamp as any) : null;
+    const latestDayStartMs = latestDate
+      ? new Date(latestDate.getFullYear(), latestDate.getMonth(), latestDate.getDate()).getTime()
       : 0;
-    const daysSinceLatest = latestTs > 0 ? Math.floor((now - latestTs) / (1000 * 60 * 60 * 24)) : SNAPSHOT_COOLDOWN_DAYS;
+    const daysSinceLatest = latestDayStartMs > 0
+      ? Math.floor((todayStartMs - latestDayStartMs) / (1000 * 60 * 60 * 24))
+      : SNAPSHOT_COOLDOWN_DAYS;
     const canTakeSnapshot = daysSinceLatest >= SNAPSHOT_COOLDOWN_DAYS;
     const daysUntilNextSnapshot = canTakeSnapshot ? 0 : SNAPSHOT_COOLDOWN_DAYS - daysSinceLatest;
 
-    // Count this-month snapshots (kept for informational use)
+    // Count this-month snapshots
     let snapshotsThisMonth = 0;
-    let previousSnapshot = null;
-    const monthlyMap: Record<string, any> = {};
 
     for (let i = 0; i < sortedHistory.length; i++) {
       const s = sortedHistory[i];
       if (s.monthYear === currentMonthYear) {
         snapshotsThisMonth++;
-      } else {
-        previousSnapshot = s;
-      }
-      if (s.totalNetWorth !== -1) {
-        monthlyMap[s.monthYear] = s;
       }
     }
 
+    // Live vs latest saved snapshot comparison (used on /portfolio summary)
+    const previousSnapshot = latestSnapshot;
     const momChange = previousSnapshot ? totals.totalNetWorth - previousSnapshot.totalNetWorth : 0;
     const momPercent = previousSnapshot && previousSnapshot.totalNetWorth !== 0 
       ? (momChange / previousSnapshot.totalNetWorth) * 100 
       : 0;
 
-    const overallGrowth = validHistory.length > 0 
-      ? totals.totalNetWorth - validHistory[0].totalNetWorth 
-      : 0;
+    // Growth Analytics comes strictly from saved ledger snapshots
+    const overallGrowth =
+      validHistory.length > 0 && latestSnapshot
+        ? latestSnapshot.totalNetWorth - validHistory[0].totalNetWorth
+        : 0;
 
-    // Promote live data to the end of the trajectory
-    monthlyMap[currentMonthYear] = {
-      id: "live",
-      user_id: user?.uid || "temp",
-      monthYear: currentMonthYear,
-      totalNetWorth: totals.totalNetWorth,
-      liquid: totals.liquid,
-      investments: totals.investments,
-      receivables: totals.receivables,
-      liabilities: totals.liabilities,
-      timestamp: new Date(),
-      isEncrypted: false,
-      v: 1
-    };
-
-    const growthData = Object.values(monthlyMap).sort((a: any, b: any) =>
-      a.monthYear.localeCompare(b.monthYear)
-    );
+    const growthData = validHistory;
 
     return {
       validHistory,
@@ -235,7 +218,7 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
       overallGrowth,
       growthData
     };
-  }, [portfolioHistory, totals, user?.uid]);
+  }, [portfolioHistory, totals]);
 
   return (
     <PortfolioContext.Provider value={{

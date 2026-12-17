@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { usePathname } from "next/navigation";
 import { useAuth } from "@/lib/firebase/auth";
 import { deriveKeyFromPin, CryptoUtils, generateSecureSalt } from "@/lib/cryptography";
 import { updateUserPreferences, getAllUserTransactions, getAllUserPortfolioItems, updateTransaction, updatePortfolioItem } from "@/lib/firebase/firestore";
@@ -36,6 +37,14 @@ function setStoredLockout(state: LockoutState) {
 }
 
 export default function EncryptionGate({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const normalizedPath = pathname?.endsWith("/") && pathname !== "/" ? pathname.slice(0, -1) : pathname;
+  const isPersonalRoute =
+    normalizedPath === "/" ||
+    normalizedPath === "/portfolio" ||
+    normalizedPath === "/analytics" ||
+    normalizedPath === "/settings";
+
   const { user, preferences, encryptionKey, setEncryptionKey, loading: authLoading, isVaultLoading } = useAuth();
   const [isMounted, setIsMounted] = useState(false);
   const [pin, setPin] = useState("");
@@ -76,6 +85,11 @@ export default function EncryptionGate({ children }: { children: React.ReactNode
     return <>{children}</>;
   }
 
+  // Only gate personal finance routes (not /groups, /g, /sip-calculator, or /login)
+  if (!isPersonalRoute) {
+    return <>{children}</>;
+  }
+
   // If auth or vault sync is still loading, show a neutral loader
   if (authLoading || isVaultLoading) {
     return (
@@ -85,8 +99,8 @@ export default function EncryptionGate({ children }: { children: React.ReactNode
     );
   }
 
-  // If not logged in or already unlocked, just show children
-  if (!user || encryptionKey) {
+  // If not logged in, anonymous guest, or already unlocked, just show children
+  if (!user || user.isAnonymous || encryptionKey) {
     return <>{children}</>;
   }
 

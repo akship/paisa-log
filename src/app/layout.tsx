@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Inter, Manrope } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/lib/firebase/auth";
+import { AuthProvider as SharedAuthProvider } from "@/context/AuthContext";
+import ToastProvider from "@/components/ui/Toast";
 import EncryptionGate from "@/components/auth/EncryptionGate";
 import { Toaster } from "react-hot-toast";
 import MouseTracker from "@/components/ui/MouseTracker";
@@ -9,13 +11,11 @@ import MouseTracker from "@/components/ui/MouseTracker";
 const inter = Inter({
   variable: "--font-inter",
   subsets: ["latin"],
-  weight: ["400", "500", "700", "900"],
 });
 
 const manrope = Manrope({
   variable: "--font-manrope",
   subsets: ["latin"],
-  weight: ["700", "800"],
 });
 
 export const metadata: Metadata = {
@@ -51,9 +51,9 @@ export const metadata: Metadata = {
     title: "Paisa.log",
   },
   icons: {
-    icon: "/icon-512x512.png",
-    shortcut: "/icon-192x192.png",
-    apple: "/icon-512x512.png",
+    icon: "/icon-512x512.png?v=1.1",
+    shortcut: "/icon-192x192.png?v=1.1",
+    apple: "/icon-512x512.png?v=1.1",
   },
 };
 
@@ -74,26 +74,30 @@ export default function RootLayout({
     >
       <body className="min-h-screen flex flex-col font-sans" suppressHydrationWarning>
         <AuthProvider>
-          <MouseTracker />
-          <EncryptionGate>
-            {children}
-          </EncryptionGate>
-          <Toaster 
-            position="bottom-right"
-            toastOptions={{
-              style: {
-                background: '#060912',
-                color: '#fff',
-                border: '1px solid rgba(255,255,255,0.1)',
-                backdropFilter: 'blur(10px)',
-                borderRadius: '16px',
-                fontSize: '12px',
-                fontWeight: 'bold',
-                textTransform: 'uppercase',
-                letterSpacing: '0.1em',
-              },
-            }}
-          />
+          <SharedAuthProvider>
+            <ToastProvider>
+              <MouseTracker />
+              <EncryptionGate>
+                {children}
+              </EncryptionGate>
+              <Toaster 
+                position="bottom-right"
+                toastOptions={{
+                  style: {
+                    background: '#060912',
+                    color: '#fff',
+                    border: '1px solid rgba(255,255,255,0.1)',
+                    backdropFilter: 'blur(10px)',
+                    borderRadius: '16px',
+                    fontSize: '12px',
+                    fontWeight: 'bold',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.1em',
+                  },
+                }}
+              />
+            </ToastProvider>
+          </SharedAuthProvider>
         </AuthProvider>
         <div id="datepicker-portal" className="relative z-[99999]" />
       </body>

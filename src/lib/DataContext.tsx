@@ -11,7 +11,15 @@ import {
 } from "@/lib/firebase/firestore";
 import { useMemo } from "react";
 import { startOfMonth, eachMonthOfInterval, format } from "date-fns";
-import { BASE_EXPENSE_CATEGORIES, BASE_INCOME_CATEGORIES } from "./constants";
+import {
+  BASE_EXPENSE_CATEGORIES,
+  BASE_INCOME_CATEGORIES,
+  INCOME_REMAP,
+  MIGRATION_VERSION,
+  normalizeExpenseCategories,
+  normalizeIncomeCategories,
+  REMOVED_INCOME_CATEGORIES,
+} from "./constants";
 
 
 // ---------------------------------------------------------------------------
@@ -35,6 +43,7 @@ interface DataContextState {
   forceStopLoading: () => void;
   loadMore: () => void;
   loadFullHistory: () => void;
+  refreshPreferences: () => Promise<void>;
   hasMore: boolean;
   isFullHistoryLoaded: boolean;
   recentMemos: { desc: string; cat: string; type: "income" | "expense" }[];
@@ -59,6 +68,7 @@ const DataContext = createContext<DataContextState>({
   forceStopLoading: () => { },
   loadMore: () => { },
   loadFullHistory: () => { },
+  refreshPreferences: async () => { },
   hasMore: false,
   isFullHistoryLoaded: false,
   recentMemos: [],
@@ -256,8 +266,20 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
 
   const categories = useMemo(() => {
-    const expense = preferences?.enabledExpenseCategories || [...BASE_EXPENSE_CATEGORIES];
-    const income = preferences?.enabledIncomeCategories || [...BASE_INCOME_CATEGORIES];
+    const isMigrated = (preferences?.migrationVersion ?? 0) >= MIGRATION_VERSION;
+    const hasLegacyIncomeTags = (preferences?.enabledIncomeCategories ?? []).some(
+      (c) => REMOVED_INCOME_CATEGORIES.has(c) || c in INCOME_REMAP
+    );
+
+    const expense = preferences?.enabledExpenseCategories
+      ? normalizeExpenseCategories(preferences.enabledExpenseCategories, !isMigrated)
+      : [...BASE_EXPENSE_CATEGORIES];
+    const income = preferences?.enabledIncomeCategories
+      ? normalizeIncomeCategories(
+          preferences.enabledIncomeCategories,
+          !isMigrated || hasLegacyIncomeTags
+        )
+      : [...BASE_INCOME_CATEGORIES];
 
     return {
       expense: [...expense].sort((a, b) => a.localeCompare(b)),
@@ -363,6 +385,12 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         if (!isFullHistoryLoaded) {
           setTransactionsLoading(true);
           setIsFullHistoryLoaded(true);
+        }
+      },
+      refreshPreferences: async () => {
+        if (user) {
+          const prefs = await getUserPreferences(user.uid);
+          setPreferences(prefs);
         }
       },
       hasMore,
