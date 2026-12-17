@@ -7,25 +7,24 @@ import PageHeader from "@/components/layout/PageHeader";
 import { useState, forwardRef } from "react";
 import { format } from "date-fns";
 import { motion, AnimatePresence } from "framer-motion";
+import { SnapshotPeriod } from "@/lib/tallyUtils";
 
 export type AnalyticsTab = "spending" | "growth";
-export type DatePreset = "specific_month" | "custom";
+export type DatePreset = "snapshot" | "custom";
 
 interface AnalyticsHeaderProps {
   activeTab: AnalyticsTab;
   setActiveTab: (tab: AnalyticsTab) => void;
   preset: DatePreset;
   setPreset: (preset: DatePreset) => void;
-  selectedMonth: string;
-  setSelectedMonth: (month: string) => void;
-  monthsList: { value: string; label: string }[];
   startDate: Date | null;
   setStartDate: (date: Date | null) => void;
   endDate: Date | null;
   setEndDate: (date: Date | null) => void;
-  isMonthPickerOpen: boolean;
-  setIsMonthPickerOpen: (open: boolean) => void;
   onClearCategory?: () => void;
+  snapshotPeriods?: SnapshotPeriod[];
+  selectedSnapshotId?: string;
+  setSelectedSnapshotId?: (id: string) => void;
 }
 
 const HeaderDateInput = forwardRef(({ value, onClick, placeholder }: any, ref: any) => (
@@ -48,127 +47,132 @@ export default function AnalyticsHeader({
   setActiveTab,
   preset,
   setPreset,
-  selectedMonth,
-  setSelectedMonth,
-  monthsList,
   startDate,
   setStartDate,
   endDate,
   setEndDate,
-  isMonthPickerOpen,
-  setIsMonthPickerOpen,
-  onClearCategory
+  onClearCategory,
+  snapshotPeriods = [],
+  selectedSnapshotId = "live",
+  setSelectedSnapshotId,
 }: AnalyticsHeaderProps) {
   const [isRangeSelectorVisible, setIsRangeSelectorVisible] = useState(false);
-  const selectedMonthLabel = monthsList.find(m => m.value === selectedMonth)?.label || "Select Month";
+  const [isSnapshotPickerOpen, setIsSnapshotPickerOpen] = useState(false);
+  const selectedSnapshotLabel =
+    snapshotPeriods.find((p) => p.id === selectedSnapshotId)?.shortLabel || "Snapshot";
 
   const dateRangeLabel = preset === 'custom' && startDate && endDate
     ? `${format(startDate, 'MMM d')} - ${format(endDate, 'MMM d')}`
     : 'Custom';
 
-  return (
-    <div className="relative z-[61] flex flex-col gap-4 mb-4 animate-in slide-in-from-top-4 duration-700 -mt-2">
-      {/* Top Row: Title & Primary Controls */}
-      <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 md:gap-8">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-1 group/cat">
-            <div className="h-[1.5px] w-5 bg-primary rounded-full group-hover/cat:w-8 transition-all duration-300" />
-            <span className="text-[8px] md:text-[10px] font-black text-white/30 uppercase tracking-[0.4em]">
-              Analytics
-            </span>
-          </div>
-          <h1 className="text-3xl md:text-5xl lg:text-6xl font-black font-display text-white tracking-tighter leading-none mb-2">
-            Wealth Insights
-          </h1>
-          <p className="text-white/40 text-[10px] md:text-lg font-medium font-display tracking-tight">
-            Capital allocation <span className="text-white font-bold">and balance insights.</span>
-          </p>
-        </div>
+  const headerControls = (
+    <div className="flex flex-col md:items-end gap-2">
+      {/* Spend vs Growth Toggle - High Contrast Theme */}
+      <div className="flex p-1 bg-white/[0.03] border border-white/5 rounded-xl backdrop-blur-3xl shadow-2xl w-fit">
+        {(["spending", "growth"] as const).map((tab) => (
+          <button
+            key={tab}
+            onClick={() => {
+              setActiveTab(tab);
+              if (tab === "growth" && onClearCategory) onClearCategory();
+            }}
+            className={`px-6 md:px-8 py-1.5 md:py-2.5 text-[10px] md:text-xs font-bold md:font-black uppercase tracking-[0.15em] md:tracking-[0.2em] rounded-lg transition-all duration-500 whitespace-nowrap active:scale-95 ${activeTab === tab
+              ? "bg-white text-black shadow-[0_0_20px_rgba(255,255,255,0.2)]"
+              : "text-white/30 hover:text-white/60"
+              }`}
+          >
+            {tab === "spending" ? "Spend" : "Growth"}
+          </button>
+        ))}
+      </div>
 
-        {/* Stacked Controls Cluster */}
-        <div className="flex flex-col items-end gap-2 shrink-0 pt-1">
-          {/* Spend vs Growth Toggle - High Contrast Theme */}
-          <div className="flex p-1 bg-white/[0.03] border border-white/5 rounded-xl backdrop-blur-3xl shadow-2xl">
-            {(["spending", "growth"] as const).map((tab) => (
+      {/* Date Selectors Row - Hide on Growth View */}
+      {activeTab === "spending" && (
+        <div className="flex flex-wrap items-center justify-end gap-1">
+          {snapshotPeriods.length > 0 && setSelectedSnapshotId && (
+            <div className="relative">
               <button
-                key={tab}
-                onClick={() => {
-                  setActiveTab(tab);
-                  if (tab === "growth" && onClearCategory) onClearCategory();
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setPreset("snapshot");
+                  setIsRangeSelectorVisible(false);
+                  setIsSnapshotPickerOpen(!isSnapshotPickerOpen);
                 }}
-                className={`px-6 md:px-8 py-1.5 md:py-2.5 text-[10px] md:text-xs font-bold md:font-black uppercase tracking-[0.15em] md:tracking-[0.2em] rounded-lg transition-all duration-500 whitespace-nowrap active:scale-95 ${activeTab === tab
-                  ? "bg-white text-black shadow-[0_0_20px_rgba(255,255,255,0.2)]"
-                  : "text-white/30 hover:text-white/60"
-                  }`}
+                className={`relative flex items-center gap-2 px-4 md:px-5 py-2 md:py-2.5 rounded-lg text-[10px] md:text-xs font-bold md:font-black uppercase tracking-[0.15em] transition-all border border-white/5 backdrop-blur-3xl cursor-pointer ${
+                  isSnapshotPickerOpen ? "z-50" : "z-auto"
+                } ${
+                  preset === "snapshot"
+                    ? "bg-white/[0.05] text-white border-white/20 shadow-xl"
+                    : "bg-white/[0.02] text-white/30 hover:text-white/60 hover:bg-white/[0.05]"
+                }`}
               >
-                {tab === "spending" ? "Spend" : "Growth"}
+                <span className="truncate max-w-[140px]">{selectedSnapshotLabel}</span>
+                <ChevronDown
+                  className={`h-3 w-3 md:h-4 md:w-4 transition-transform duration-500 ${
+                    isSnapshotPickerOpen ? "text-primary rotate-180" : "text-white/20"
+                  }`}
+                />
               </button>
-            ))}
-          </div>
 
-          {/* Date Selectors Row - Hide on Growth View */}
-          {activeTab === "spending" && (
-            <div className="flex items-center gap-1">
-              {/* Month Dropdown Button Style */}
-              <div className="relative group/month">
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setPreset("specific_month");
-                    setIsMonthPickerOpen(!isMonthPickerOpen);
-                  }}
-                  className={`relative flex items-center gap-2 px-6 py-2 md:px-6 md:py-2.5 rounded-lg text-[10px] md:text-xs font-bold md:font-black uppercase tracking-[0.15em] md:tracking-[0.2em] transition-all border border-white/5 backdrop-blur-3xl ${isMonthPickerOpen ? "z-50" : "z-auto"
-                    } ${preset === "specific_month"
-                      ? "bg-white/[0.05] text-white border-white/20 shadow-xl"
-                      : "bg-white/[0.02] text-white/30 hover:text-white/60 hover:bg-white/[0.05]"
-                    }`}
-                >
-                  <span className="uppercase">{selectedMonthLabel}</span>
-                  <ChevronDown className={`h-3 w-3 md:h-4 md:w-4 transition-transform duration-500 ${isMonthPickerOpen ? "text-primary rotate-180" : "text-white/20"}`} />
-                </button>
-
-                {/* Dropdown Menu */}
-                {isMonthPickerOpen && (
-                  <>
-                    <div
-                      className="fixed inset-0 z-40"
-                      onClick={() => setIsMonthPickerOpen(false)}
-                    />
-                    <div className="absolute right-0 top-full mt-2 w-48 py-2 bg-surface-container-low border border-white/10 rounded-2xl shadow-2xl backdrop-blur-3xl z-50 animate-in fade-in zoom-in-95 duration-200 overflow-hidden">
-                      <div className="max-h-64 overflow-y-auto custom-scrollbar">
-                        {monthsList.map((m) => (
-                          <button
-                            key={m.value}
-                            onClick={() => {
-                              setSelectedMonth(m.value);
-                              setIsMonthPickerOpen(false);
-                            }}
-                            className={`w-full px-6 py-2.5 text-left text-[10px] md:text-xs font-black uppercase tracking-[0.2em] transition-all hover:bg-white/[0.03] ${selectedMonth === m.value ? "text-primary" : "text-white/40 hover:text-white/70"
-                              }`}
-                          >
-                            {m.label}
-                          </button>
-                        ))}
-                      </div>
+              {isSnapshotPickerOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setIsSnapshotPickerOpen(false)}
+                  />
+                  <div className="absolute right-0 top-full mt-2 w-64 py-2 bg-surface-container-low border border-white/10 rounded-2xl shadow-2xl backdrop-blur-3xl z-50 animate-in fade-in zoom-in-95 duration-200 overflow-hidden">
+                    <div className="max-h-64 overflow-y-auto custom-scrollbar">
+                      {snapshotPeriods.map((p) => (
+                        <button
+                          key={p.id}
+                          onClick={() => {
+                            setSelectedSnapshotId(p.id);
+                            setPreset("snapshot");
+                            setIsSnapshotPickerOpen(false);
+                          }}
+                          className={`w-full px-5 py-2.5 text-left text-[10px] md:text-xs font-bold tracking-wide transition-all hover:bg-white/[0.03] cursor-pointer ${
+                            selectedSnapshotId === p.id
+                              ? "text-primary"
+                              : "text-white/60 hover:text-white"
+                          }`}
+                        >
+                          {p.label}
+                        </button>
+                      ))}
                     </div>
-                  </>
-                )}
-              </div>
-
-              <button
-                onClick={() => setIsRangeSelectorVisible(!isRangeSelectorVisible)}
-                className={`flex items-center gap-2 px-6 py-2 md:px-6 md:py-2.5 rounded-lg text-[10px] md:text-xs font-bold md:font-black uppercase tracking-[0.15em] md:tracking-[0.2em] transition-all border border-white/5 backdrop-blur-3xl shadow-2xl active:scale-95 ${preset === "custom" || isRangeSelectorVisible
-                  ? "bg-white/[0.05] text-white border-white/20 shadow-xl"
-                  : "bg-white/[0.02] text-white/30 hover:text-white/60 hover:bg-white/[0.05]"
-                  }`}
-              >
-                {dateRangeLabel}
-                <ChevronDown className={`h-3 w-3 transition-transform duration-300 ${isRangeSelectorVisible ? "rotate-180" : ""}`} />
-              </button>
+                  </div>
+                </>
+              )}
             </div>
           )}
+
+          <button
+            onClick={() => {
+              setIsSnapshotPickerOpen(false);
+              setIsRangeSelectorVisible(!isRangeSelectorVisible);
+            }}
+            className={`flex items-center gap-2 px-6 py-2 md:px-6 md:py-2.5 rounded-lg text-[10px] md:text-xs font-bold md:font-black uppercase tracking-[0.15em] md:tracking-[0.2em] transition-all border border-white/5 backdrop-blur-3xl shadow-2xl active:scale-95 ${preset === "custom" || isRangeSelectorVisible
+              ? "bg-white/[0.05] text-white border-white/20 shadow-xl"
+              : "bg-white/[0.02] text-white/30 hover:text-white/60 hover:bg-white/[0.05]"
+              }`}
+          >
+            {dateRangeLabel}
+            <ChevronDown className={`h-3 w-3 transition-transform duration-300 ${isRangeSelectorVisible ? "rotate-180" : ""}`} />
+          </button>
         </div>
-      </div>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="relative z-[61] flex flex-col gap-3">
+      <PageHeader
+        category="Analytics"
+        title={<>Wealth <span className="text-primary italic">Insights</span></>}
+        subtitle={<>Capital allocation <span className="text-white font-bold">and balance insights.</span></>}
+        animationVariant="top"
+        actions={headerControls}
+      />
 
       <AnimatePresence>
         {isRangeSelectorVisible && activeTab === "spending" && (

@@ -200,26 +200,27 @@ export const getAllUserPortfolioItems = async (userId: string, encryptionKey: Cr
 // --- Portfolio History ---
 
 export const savePortfolioSnapshot = async (
-  snapshot: Omit<PortfolioSnapshot, "id" | "timestamp">,
+  snapshot: Omit<PortfolioSnapshot, "id" | "timestamp"> & { timestamp?: Date },
   encryptionKey: CryptoKey | null = null
 ) => {
   const docRef = collection(db, PORTFOLIO_HISTORY_COLLECTION);
   
   const data: any = {
     ...snapshot,
-    timestamp: Timestamp.now(),
+    timestamp: snapshot.timestamp ? Timestamp.fromDate(snapshot.timestamp) : Timestamp.now(),
     isEncrypted: !!encryptionKey,
     v: encryptionKey ? 1 : null
   };
 
   if (encryptionKey) {
-    const [tnw, liq, inv, rec, lia, itemsStr] = await Promise.all([
+    const [tnw, liq, inv, rec, lia, itemsStr, ledgerStr] = await Promise.all([
       CryptoUtils.encryptNumber(snapshot.totalNetWorth, encryptionKey),
       CryptoUtils.encryptNumber(snapshot.liquid, encryptionKey),
       CryptoUtils.encryptNumber(snapshot.investments, encryptionKey),
       CryptoUtils.encryptNumber(snapshot.receivables, encryptionKey),
       CryptoUtils.encryptNumber(snapshot.liabilities, encryptionKey),
-      snapshot.items ? CryptoUtils.encryptString(JSON.stringify(snapshot.items), encryptionKey) : Promise.resolve(null)
+      snapshot.items ? CryptoUtils.encryptString(JSON.stringify(snapshot.items), encryptionKey) : Promise.resolve(null),
+      snapshot.ledgerSummary ? CryptoUtils.encryptString(JSON.stringify(snapshot.ledgerSummary), encryptionKey) : Promise.resolve(null)
     ]);
     
     data.totalNetWorth = tnw;
@@ -228,6 +229,7 @@ export const savePortfolioSnapshot = async (
     data.receivables = rec;
     data.liabilities = lia;
     if (itemsStr) data.items = itemsStr;
+    if (ledgerStr) data.ledgerSummary = ledgerStr;
   }
   
   const res = await addDoc(docRef, data);
@@ -257,6 +259,7 @@ export const updatePortfolioSnapshot = async (
     if (updates.receivables !== undefined) encryptionPromises.push(CryptoUtils.encryptNumber(updates.receivables, encryptionKey).then(res => data.receivables = res));
     if (updates.liabilities !== undefined) encryptionPromises.push(CryptoUtils.encryptNumber(updates.liabilities, encryptionKey).then(res => data.liabilities = res));
     if (updates.items !== undefined) encryptionPromises.push(CryptoUtils.encryptString(JSON.stringify(updates.items), encryptionKey).then(res => data.items = res));
+    if (updates.ledgerSummary !== undefined) encryptionPromises.push(CryptoUtils.encryptString(JSON.stringify(updates.ledgerSummary), encryptionKey).then(res => data.ledgerSummary = res));
 
     await Promise.all(encryptionPromises);
   }
@@ -314,19 +317,23 @@ export const subscribeToPortfolioHistory = (
         timestamp: data.timestamp.toDate(),
         isEncrypted: data.isEncrypted || false,
         v: data.v,
-        items: data.items
+        items: data.items,
+        ledgerSummary: data.ledgerSummary
       };
 
       if (s.isEncrypted) {
         if (encryptionKey) {
           try {
-            const [tnw, liq, inv, rec, lia, itemsStr] = await Promise.all([
+            const [tnw, liq, inv, rec, lia, itemsStr, ledgerStr] = await Promise.all([
               CryptoUtils.decryptNumber(data.totalNetWorth, encryptionKey),
               CryptoUtils.decryptNumber(data.liquid, encryptionKey),
               CryptoUtils.decryptNumber(data.investments, encryptionKey),
               CryptoUtils.decryptNumber(data.receivables, encryptionKey),
               CryptoUtils.decryptNumber(data.liabilities, encryptionKey),
-              data.items ? CryptoUtils.decryptString(data.items, encryptionKey) : Promise.resolve(null)
+              data.items ? CryptoUtils.decryptString(data.items, encryptionKey) : Promise.resolve(null),
+              typeof data.ledgerSummary === "string"
+                ? CryptoUtils.decryptString(data.ledgerSummary, encryptionKey)
+                : Promise.resolve(null)
             ]);
             
             s.totalNetWorth = tnw;
@@ -335,6 +342,7 @@ export const subscribeToPortfolioHistory = (
             s.receivables = rec;
             s.liabilities = lia;
             if (itemsStr) s.items = JSON.parse(itemsStr);
+            if (ledgerStr) s.ledgerSummary = JSON.parse(ledgerStr);
           } catch (err) {
             s.totalNetWorth = -1;
             s.liquid = 0;
@@ -413,37 +421,4 @@ export const getAllUserPortfolioHistory = async (userId: string, encryptionKey: 
   return Promise.all(historyPromises);
 };
 
-// Helper logic (usually for contexts)
-export const calculatePortfolioTotals = (items: PortfolioItem[]) => {
-  const totals = {
-    totalNetWorth: 0,
-    liquid: 0,
-    investments: 0,
-    receivables: 0,
-    liabilities: 0
-  };
-
-  items.forEach(item => {
-    const amt = item.amount || 0;
-    switch (item.categoryGroup) {
-      case "LIQUID":
-        totals.liquid += amt;
-        totals.totalNetWorth += amt;
-        break;
-      case "INVESTMENTS":
-        totals.investments += amt;
-        totals.totalNetWorth += amt;
-        break;
-      case "RECEIVABLES":
-        totals.receivables += amt;
-        totals.totalNetWorth += amt;
-        break;
-      case "LIABILITIES":
-        totals.liabilities += amt;
-        totals.totalNetWorth -= amt;
-        break;
-    }
-  });
-
-  return totals;
-};
+export { calculatePortfolioTotals } from "@shared/calculations";

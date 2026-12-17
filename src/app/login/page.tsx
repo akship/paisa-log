@@ -2,15 +2,16 @@
 
 import { useAuth } from "@/lib/firebase/auth";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useEffect } from "react";
-import { Wallet, LogIn } from "lucide-react";
+import { Wallet, Users, Calculator, Lock, ArrowRight } from "lucide-react";
 
 export default function LoginPage() {
   const { user, loading, signInWithGoogle } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
-    if (!loading && user) {
+    if (!loading && user && !user.isAnonymous) {
       router.push("/");
     }
   }, [user, loading, router]);
@@ -24,30 +25,34 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex h-screen min-h-[600px] w-full flex-col items-center justify-center bg-background relative overflow-hidden">
+    <div className="flex min-h-screen w-full flex-col items-center justify-center bg-background relative overflow-x-hidden py-10">
       {/* Background decorations */}
       <div className="absolute top-[-10%] left-[-10%] h-[40%] w-[40%] rounded-full bg-primary/10 blur-[120px]"></div>
       <div className="absolute bottom-[-10%] right-[-10%] h-[40%] w-[40%] rounded-full bg-tertiary/10 blur-[120px]"></div>
 
-      <div className="z-10 w-full max-w-md px-6">
-        <div className="glass-card flex flex-col items-center p-10 text-center relative overflow-hidden group">
-          <div className="absolute inset-0 bg-gradient-to-t from-surface-container-low/60 to-transparent"></div>
-          
-          <div className="z-10 bg-primary/10 p-4 rounded-full mb-6 ring-1 ring-primary/20 group-hover:scale-110 transition-transform duration-500">
-            <Wallet className="h-10 w-10 text-primary" />
+      <div className="z-10 w-full max-w-md px-6 space-y-4">
+        <div className="glass-card flex flex-col items-center p-8 sm:p-10 text-center relative overflow-hidden group">
+          <div className="absolute inset-0 bg-gradient-to-t from-surface-container-low/60 to-transparent" />
+
+          <div className="z-10 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-[10px] font-black uppercase tracking-[0.2em] text-primary mb-5">
+            <Lock className="h-3 w-3" /> Private Vault · Sign-In Required
           </div>
-          
+
+          <div className="z-10 bg-primary/10 p-4 rounded-full mb-5 ring-1 ring-primary/20 group-hover:scale-110 transition-transform duration-500">
+            <Wallet className="h-9 w-9 text-primary" />
+          </div>
+
           <h1 className="z-10 text-3xl font-bold tracking-tight font-display text-on-surface mb-2">
             Paisa<span className="text-primary">.log</span>
           </h1>
-          
-          <p className="z-10 text-on-surface-variant mb-10 text-sm">
-            Personal finance. Tracked with precision.
+
+          <p className="z-10 text-on-surface-variant mb-7 text-sm">
+            Sign in with Google to access your encrypted Personal Overview, Portfolio &amp; Analytics.
           </p>
-          
+
           <button
             onClick={signInWithGoogle}
-            className="z-10 flex w-full items-center justify-center gap-3 rounded-full bg-white px-4 py-3.5 text-sm font-semibold text-slate-900 transition-all hover:bg-slate-100 active:scale-95 shadow-lg shadow-white/10"
+            className="z-10 flex w-full items-center justify-center gap-3 rounded-full bg-white px-4 py-3.5 text-sm font-semibold text-slate-900 transition-all hover:bg-slate-100 active:scale-95 shadow-lg shadow-white/10 cursor-pointer"
           >
             <svg className="h-5 w-5" viewBox="0 0 24 24">
               <path
@@ -70,8 +75,46 @@ export default function LoginPage() {
             Continue with Google
           </button>
         </div>
-        
-        <p className="mt-8 text-center text-xs text-on-surface-variant/60">
+
+        {/* Open Tools (No Login Required) */}
+        <div className="glass-card p-5 space-y-3">
+          <div className="flex items-center justify-between px-1">
+            <span className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-400">
+              Open Tools · No Login Required
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <Link
+              href="/groups"
+              className="flex items-center justify-between gap-2 p-3.5 rounded-2xl bg-teal-500/10 border border-teal-500/20 hover:bg-teal-500/15 transition-all group"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Users className="h-4 w-4 text-teal-400 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-white truncate">Groups</p>
+                  <p className="text-[10px] text-white/50 truncate">Split &amp; guest mode</p>
+                </div>
+              </div>
+              <ArrowRight className="h-3.5 w-3.5 text-teal-400 shrink-0 group-hover:translate-x-0.5 transition-transform" />
+            </Link>
+
+            <Link
+              href="/sip-calculator"
+              className="flex items-center justify-between gap-2 p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 hover:bg-amber-500/15 transition-all group"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Calculator className="h-4 w-4 text-amber-400 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-white truncate">Calculator</p>
+                  <p className="text-[10px] text-white/50 truncate">SIP &amp; goal planner</p>
+                </div>
+              </div>
+              <ArrowRight className="h-3.5 w-3.5 text-amber-400 shrink-0 group-hover:translate-x-0.5 transition-transform" />
+            </Link>
+          </div>
+        </div>
+
+        <p className="pt-2 text-center text-xs text-on-surface-variant/60">
           By continuing, you agree to our Terms of Service and Privacy Policy.
         </p>
       </div>

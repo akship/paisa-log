@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, useEffect, Suspense } from "react";
+import { useState, useEffect, useMemo, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/firebase/auth";
 import { Transaction } from "@/lib/firebase/firestore";
 import { useData } from "@/lib/DataContext";
 import { usePortfolio } from "@/lib/PortfolioContext";
 import { format } from "date-fns";
+import { buildSnapshotPeriods } from "@/lib/tallyUtils";
 import AddTransactionModal from "@/components/transactions/AddTransactionModal";
 import { useFilteredTransactions } from "@/hooks/useFilteredTransactions";
 import { useAnalyticsAggregation } from "@/hooks/useAnalyticsAggregation";
@@ -39,36 +40,33 @@ function AnalyticsContent() {
   const [isMounted, setIsMounted] = useState(false);
   useEffect(() => setIsMounted(true), []);
 
-  const { user, encryptionKey } = useAuth();
+  const { encryptionKey } = useAuth();
   const {
     transactions: rawTransactions,
     transactionsLoading,
     categories: dataCategories,
-    monthsList,
     error: dataError,
     isWarning,
     forceStopLoading,
-    loadFullHistory
+    hasMore,
+    loadFullHistory,
+    isFullHistoryLoaded,
   } = useData();
 
   const {
     portfolioHistory,
+    validHistory,
     portfolioLoading,
     loadPortfolioData,
     loadLimitedHistory: loadLimitedPortfolioHistory,
     loadFullHistory: loadFullPortfolioHistory,
-    netWorth,
-    liquid,
-    investments,
-    receivables,
-    liabilities,
     error: portfolioError
   } = usePortfolio();
 
   // States
   const [activeTab, setActiveTab] = useState<AnalyticsTab>("spending");
-  const [preset, setPreset] = useState<DatePreset>("specific_month");
-  const [selectedMonth, setSelectedMonth] = useState(format(new Date(), "yyyy-MM"));
+  const [preset, setPreset] = useState<DatePreset>("snapshot");
+  const [selectedSnapshotId, setSelectedSnapshotId] = useState<string>("live");
   const [startDate, setStartDate] = useState<Date | null>(() => {
     const d = new Date();
     d.setDate(d.getDate() - 30);
@@ -77,38 +75,64 @@ function AnalyticsContent() {
   const [endDate, setEndDate] = useState<Date | null>(new Date());
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [activeCategoryId, setActiveCategoryId] = useState<string>("total");
-  const [isMonthPickerOpen, setIsMonthPickerOpen] = useState(false);
 
   const currentMonthYear = format(new Date(), "yyyy-MM");
+
+  const snapshotPeriods = useMemo(
+    () => buildSnapshotPeriods(validHistory, currentMonthYear),
+    [validHistory, currentMonthYear]
+  );
+
+  const activeSnapshotPeriod = useMemo(() => {
+    if (preset !== "snapshot" || snapshotPeriods.length === 0) return null;
+    return snapshotPeriods.find((p) => p.id === selectedSnapshotId) || snapshotPeriods[0];
+  }, [preset, snapshotPeriods, selectedSnapshotId]);
 
   // Load necessary data based on tab/selection
   useEffect(() => {
     loadPortfolioData();
-  }, [loadPortfolioData]);
-
-  useEffect(() => {
-    if ((selectedMonth && selectedMonth !== currentMonthYear) || preset === "custom") {
-      loadFullHistory();
-    }
-  }, [selectedMonth, currentMonthYear, preset, loadFullHistory]);
+    loadLimitedPortfolioHistory(12);
+  }, [loadPortfolioData, loadLimitedPortfolioHistory]);
 
   useEffect(() => {
     if (activeTab === "growth") {
-      loadLimitedPortfolioHistory(6);
+      loadFullPortfolioHistory();
+      return;
     }
-  }, [activeTab, loadLimitedPortfolioHistory]);
-
-  useEffect(() => {
-    if (monthsList.length > 0 && !selectedMonth) {
-      setSelectedMonth(monthsList[0].value);
+    if (activeTab !== "spending") return;
+    if (
+      preset === "custom" ||
+      (preset === "snapshot" && selectedSnapshotId !== "live")
+    ) {
+      loadFullHistory();
+      loadFullPortfolioHistory();
+    } else if (
+      preset === "snapshot" &&
+      activeSnapshotPeriod?.windowStartMs &&
+      !isFullHistoryLoaded &&
+      rawTransactions.length > 0
+    ) {
+      const oldestLoaded = rawTransactions[rawTransactions.length - 1]?.timestamp;
+      if (oldestLoaded && oldestLoaded.getTime() > activeSnapshotPeriod.windowStartMs) {
+        loadFullHistory();
+      }
     }
-  }, [monthsList, selectedMonth]);
+  }, [
+    activeTab,
+    preset,
+    selectedSnapshotId,
+    activeSnapshotPeriod,
+    isFullHistoryLoaded,
+    rawTransactions,
+    loadFullHistory,
+    loadFullPortfolioHistory,
+  ]);
 
   const filteredTransactions = useFilteredTransactions(rawTransactions, {
     preset,
-    selectedMonth,
     startDate,
-    endDate
+    endDate,
+    snapshotPeriod: activeSnapshotPeriod,
   });
 
   const {
@@ -137,7 +161,7 @@ function AnalyticsContent() {
   }
 
   return (
-    <div className="flex flex-col space-y-6 w-full max-w-[1600px] mx-auto selection:bg-blue-500/30 animate-in fade-in slide-in-from-bottom-4 duration-1000 pb-32">
+    <div className="flex flex-col space-y-5 md:space-y-6 w-full selection:bg-blue-500/30 animate-in fade-in slide-in-from-bottom-4 duration-1000 pb-24">
       <Suspense fallback={null}>
         <AnalyticsParamsHandler onTabChange={setActiveTab} />
       </Suspense>
@@ -147,16 +171,14 @@ function AnalyticsContent() {
         setActiveTab={setActiveTab}
         preset={preset}
         setPreset={setPreset}
-        selectedMonth={selectedMonth}
-        setSelectedMonth={setSelectedMonth}
-        monthsList={monthsList}
         startDate={startDate}
         setStartDate={setStartDate}
         endDate={endDate}
         setEndDate={setEndDate}
-        isMonthPickerOpen={isMonthPickerOpen}
-        setIsMonthPickerOpen={setIsMonthPickerOpen}
         onClearCategory={() => setActiveCategoryId("total")}
+        snapshotPeriods={snapshotPeriods}
+        selectedSnapshotId={activeSnapshotPeriod?.id || selectedSnapshotId}
+        setSelectedSnapshotId={setSelectedSnapshotId}
       />
 
       {(isLoading && rawTransactions.length === 0 || activeError) ? (
@@ -182,12 +204,6 @@ function AnalyticsContent() {
       ) : (
         <GrowthView
           portfolioHistory={portfolioHistory}
-          netWorth={netWorth}
-          liquid={liquid}
-          investments={investments}
-          receivables={receivables}
-          liabilities={liabilities}
-          userId={user?.uid || ""}
           encryptionKey={encryptionKey}
         />
       )}

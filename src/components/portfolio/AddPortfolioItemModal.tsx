@@ -12,6 +12,7 @@ interface Props {
   isOpen: boolean;
   onClose: () => void;
   initialData?: PortfolioItem | null;
+  defaultGroup?: PortfolioCategoryGroup;
 }
 
 const CATEGORY_GROUPS = [
@@ -21,7 +22,12 @@ const CATEGORY_GROUPS = [
   { id: "LIABILITIES", label: "Liabilities", icon: CreditCard, color: "text-red-400" },
 ] as const;
 
-export default function AddPortfolioItemModal({ isOpen, onClose, initialData }: Props) {
+export default function AddPortfolioItemModal({
+  isOpen,
+  onClose,
+  initialData,
+  defaultGroup = "INVESTMENTS",
+}: Props) {
   const { user, preferences, encryptionKey } = useAuth();
   useScrollLock(isOpen);
   
@@ -46,10 +52,10 @@ export default function AddPortfolioItemModal({ isOpen, onClose, initialData }: 
     } else if (isOpen) {
       setName("");
       setAmount("");
-      setCategoryGroup("INVESTMENTS");
+      setCategoryGroup(defaultGroup);
       // Category will be set by the next useEffect
     }
-  }, [initialData, isOpen]);
+  }, [initialData, isOpen, defaultGroup]);
 
   // Handle Dynamic Categories
   const availableCategories = preferences?.portfolioCategories?.[categoryGroup] || BASE_PORTFOLIO_CATEGORIES[categoryGroup];

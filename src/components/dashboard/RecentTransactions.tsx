@@ -1,10 +1,12 @@
 "use client";
 
 import { useState, useMemo, useEffect } from "react";
-import { Search, Filter, IndianRupee, Edit2, Trash2, ChevronDown, Loader2 } from "lucide-react";
+import { Search, Filter, IndianRupee, Edit2, Trash2, ChevronDown, Loader2, X } from "lucide-react";
 import { format } from "date-fns";
 import { Transaction } from "@/lib/firebase/firestore";
 import { useData } from "@/lib/DataContext";
+import { usePortfolio } from "@/lib/PortfolioContext";
+import { getLatestSnapshot } from "@/lib/tallyUtils";
 import { formatINR } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
 import SectionHeader from "@/components/layout/SectionHeader";
@@ -16,6 +18,7 @@ interface RecentTransactionsProps {
 
 export default function RecentTransactions({ onEdit, onDelete }: RecentTransactionsProps) {
   const { transactions, categories: dataCategories, loadMore, loadFullHistory, hasMore, isFullHistoryLoaded, transactionsLoading: loading } = useData();
+  const { validHistory } = usePortfolio();
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [showCategoryFilter, setShowCategoryFilter] = useState(false);
@@ -47,6 +50,20 @@ export default function RecentTransactions({ onEdit, onDelete }: RecentTransacti
     return filteredTransactions.slice(0, displayLimit);
   }, [filteredTransactions, displayLimit]);
 
+  const latestSnapshot = useMemo(() => getLatestSnapshot(validHistory), [validHistory]);
+  const latestSnapMs = useMemo(() => {
+    if (!latestSnapshot?.timestamp) return null;
+    const d = latestSnapshot.timestamp instanceof Date
+      ? latestSnapshot.timestamp
+      : new Date(latestSnapshot.timestamp);
+    return Number.isNaN(d.getTime()) ? null : d.getTime();
+  }, [latestSnapshot]);
+
+  const firstClosedIdx = useMemo(() => {
+    if (latestSnapMs === null) return -1;
+    return displayedTransactions.findIndex((tx) => tx.timestamp.getTime() <= latestSnapMs);
+  }, [displayedTransactions, latestSnapMs]);
+
   const handleShowMore = () => {
     const nextLimit = displayLimit + 50;
     setDisplayLimit(nextLimit);
@@ -63,25 +80,47 @@ export default function RecentTransactions({ onEdit, onDelete }: RecentTransacti
       <SectionHeader
         title="Recent Records"
         actions={
-          <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3 w-full">
-            <div className="relative flex-1 max-w-md">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-primary opacity-50" />
+          <div className="flex flex-row items-center gap-2.5 sm:gap-3 w-full md:w-auto">
+            <div className="relative flex-1 min-w-0 md:w-72 lg:w-80">
+              <Search className="absolute left-3.5 sm:left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-primary opacity-50" />
               <input
                 type="text"
                 placeholder="Scan records..."
                 aria-label="Scan records"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full bg-slate-900/40 backdrop-blur-xl border border-white/5 rounded-2xl pl-12 pr-6 py-3 text-sm text-on-surface placeholder:text-on-surface-variant/50 focus:outline-none focus:border-primary/30 transition-all"
+                className="w-full bg-slate-900/40 backdrop-blur-xl border border-white/5 rounded-2xl pl-10 sm:pl-12 pr-9 py-3 text-sm text-on-surface placeholder:text-on-surface-variant/50 focus:outline-none focus:border-primary/30 transition-all"
               />
+              {searchTerm.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSearchTerm("")}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-white/40 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
 
-            <div className="relative">
+            {selectedCategory !== "All" && (
+              <button
+                type="button"
+                onClick={() => setSelectedCategory("All")}
+                aria-label="Reset category filter"
+                className="inline-flex items-center gap-1 px-3 py-3 rounded-2xl border border-primary/30 bg-primary/10 text-primary text-[10px] font-black uppercase tracking-wider hover:bg-primary/20 transition-colors shrink-0 cursor-pointer"
+              >
+                <span className="max-w-[70px] truncate hidden sm:inline">{selectedCategory}</span>
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+
+            <div className="relative shrink-0">
               <button
                 onClick={() => setShowCategoryFilter(!showCategoryFilter)}
                 aria-label="Filter records by category"
                 aria-expanded={showCategoryFilter}
-                className={`flex items-center gap-2 px-5 py-3 rounded-2xl border transition-all text-xs font-black uppercase tracking-widest cursor-pointer ${selectedCategory !== "All"
+                className={`flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-5 py-3 rounded-2xl border transition-all text-xs font-black uppercase tracking-widest cursor-pointer ${selectedCategory !== "All"
                     ? "border-primary/40 bg-primary/10 text-primary shadow-glow-primary/10"
                     : "border-white/5 bg-white/5 text-white/60 hover:bg-white/10"
                   }`}
@@ -133,7 +172,7 @@ export default function RecentTransactions({ onEdit, onDelete }: RecentTransacti
                       </div>
 
                       <div className="space-y-2">
-                        <h4 className="px-4 text-[9px] font-black text-secondary/40 uppercase tracking-[0.3em]">Inflow Sources</h4>
+                        <h4 className="px-4 text-[9px] font-black text-secondary/40 uppercase tracking-[0.3em]">Credit Sources</h4>
                         <div className="grid grid-cols-1 gap-1">
                           {dataCategories.income.map(cat => (
                             <button
@@ -208,7 +247,33 @@ export default function RecentTransactions({ onEdit, onDelete }: RecentTransacti
             className="grid grid-cols-1 gap-3"
           >
             <AnimatePresence mode="popLayout">
-              {displayedTransactions.map((tx) => (
+              {displayedTransactions.flatMap((tx, idx) => {
+                const nodes = [];
+                if (firstClosedIdx !== -1 && idx === firstClosedIdx && latestSnapshot) {
+                  const snapLabel = format(
+                    latestSnapshot.timestamp instanceof Date
+                      ? latestSnapshot.timestamp
+                      : new Date(latestSnapshot.timestamp),
+                    "dd MMM yyyy"
+                  );
+                  nodes.push(
+                    <motion.div
+                      key={`snapshot-cutoff-${latestSnapshot.id || snapLabel}`}
+                      layout
+                      className="flex items-center gap-3 py-2 px-1"
+                    >
+                      <div className="h-px flex-1 bg-amber-400/20" />
+                      <span className="px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/25 text-[10px] font-bold uppercase tracking-wider text-amber-300/90 whitespace-nowrap">
+                        {firstClosedIdx === 0
+                          ? `No entries since ${snapLabel} snapshot · closed history below`
+                          : `Snapshot Cutoff (${snapLabel}) · closed history below`}
+                      </span>
+                      <div className="h-px flex-1 bg-amber-400/20" />
+                    </motion.div>
+                  );
+                }
+
+                nodes.push(
                 <motion.div
                   key={tx.id}
                   layout
@@ -266,7 +331,10 @@ export default function RecentTransactions({ onEdit, onDelete }: RecentTransacti
                     </div>
                   </div>
                 </motion.div>
-              ))}
+                );
+
+                return nodes;
+              })}
             </AnimatePresence>
           </motion.div>
         )}

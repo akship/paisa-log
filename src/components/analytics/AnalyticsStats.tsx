@@ -33,13 +33,13 @@ export function SavingsPoolCard({ savingsTotal, incomeTotal, expenseTotal }: Sav
       <div className="flex items-center justify-between mb-4 relative z-10">
         <div className="flex items-center gap-3">
           <div className={`h-1.5 w-1.5 rounded-full ${savingsTotal >= 0 ? 'bg-emerald-400' : 'bg-rose-400 shadow-[0_0_10px_#f43f5e]'}`} />
-          <span className="text-[10px] md:text-xs font-black text-white/40 uppercase tracking-[0.3em]">Net Savings</span>
+          <span className="text-[10px] font-black text-white/40 uppercase tracking-[0.2em]">Net Savings</span>
         </div>
         <TrendingUp className={`h-4 w-4 ${savingsTotal >= 0 ? 'text-emerald-400' : 'text-rose-400'} opacity-20 group-hover:opacity-100 transition-all group-hover:scale-110`} />
       </div>
-      <h3 className="text-2xl font-black font-display text-white tracking-tighter relative z-10">Savings Pool</h3>
+      <h3 className="text-xl md:text-2xl font-extrabold font-display text-white tracking-tight relative z-10">Savings Pool</h3>
       <div className="flex items-baseline gap-2 mt-1 relative z-10">
-        <p className={`text-xl font-black ${savingsTotal >= 0 ? 'text-emerald-400/60 group-hover:text-emerald-400 transition-colors' : 'text-rose-400/60 group-hover:text-rose-400 transition-colors'}`}>
+        <p className={`text-xl md:text-2xl font-extrabold font-display tabular-nums ${savingsTotal >= 0 ? 'text-emerald-400/60 group-hover:text-emerald-400 transition-colors' : 'text-rose-400/60 group-hover:text-rose-400 transition-colors'}`}>
           {formatINR(savingsTotal)}
         </p>
         <span className="text-[10px] font-bold text-white/20 uppercase tracking-widest bg-white/5 px-2 py-0.5 rounded-md group-hover:bg-white/10 transition-colors">
@@ -85,13 +85,13 @@ export function TotalSpendsCard({ activeCategoryId, expenseTotal, expensesByCate
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-3">
             <div className={`h-1.5 w-1.5 rounded-full ${isSelected ? 'bg-blue-400 shadow-[0_0_10px_#3b82f6]' : 'bg-white/20'}`} />
-            <span className="text-[10px] md:text-xs font-black text-white/40 uppercase tracking-[0.3em]">Aggregate View</span>
+            <span className="text-[10px] font-black text-white/40 uppercase tracking-[0.2em]">Aggregate View</span>
           </div>
           <ArrowRight className={`h-4 w-4 transition-all duration-500 ${isSelected ? 'text-blue-400 translate-x-1 opacity-100' : 'text-white/10 group-hover:opacity-40'}`} />
         </div>
-        <h3 className="text-2xl font-black font-display text-white tracking-tighter">Total Spends</h3>
+        <h3 className="text-xl md:text-2xl font-extrabold font-display text-white tracking-tight">Total Spends</h3>
         <div className="flex items-baseline gap-2 mt-1">
-          <p className="text-xl font-black text-white/40 group-hover:text-white transition-colors">{formatINR(expenseTotal)}</p>
+          <p className="text-xl md:text-2xl font-extrabold font-display tabular-nums text-white/40 group-hover:text-white transition-colors">{formatINR(expenseTotal)}</p>
         </div>
       </div>
 
@@ -101,8 +101,8 @@ export function TotalSpendsCard({ activeCategoryId, expenseTotal, expensesByCate
           <div className="h-[280px] w-full relative">
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
               <div className="text-center">
-                <p className="text-[10px] font-black text-white/20 uppercase tracking-[0.2em]">Total</p>
-                <p className="text-xl font-black font-display text-white">{formatINR(expenseTotal)}</p>
+                <p className="text-[10px] font-black text-white/30 uppercase tracking-[0.2em]">Total</p>
+                <p className="text-xl font-extrabold font-display tabular-nums text-white">{formatINR(expenseTotal)}</p>
               </div>
             </div>
             <ResponsiveContainer width="100%" height="100%" minHeight={200} minWidth={100}>
@@ -145,8 +145,8 @@ interface ValuationCardProps {
 export function ValuationCard({ label, value, subtitle, isMain }: ValuationCardProps) {
   return (
     <div className="glass-card p-6 md:p-10 rounded-[2.5rem] border-white/5">
-      <p className="text-[10px] font-black text-white/20 uppercase tracking-[0.3em] mb-4">{label}</p>
-      <p className={`text-4xl font-black font-display tracking-tighter ${isMain ? 'text-white' : 'text-white/40'}`}>
+      <p className="text-[10px] font-black text-white/30 uppercase tracking-[0.2em] mb-4">{label}</p>
+      <p className={`text-3xl md:text-4xl font-extrabold font-display tracking-tight tabular-nums ${isMain ? 'text-white' : 'text-white/40'}`}>
         {formatINR(value)}
       </p>
       <p className={`text-xs font-bold mt-2 ${isMain ? 'text-white/40 text-shadow-glow-primary' : 'text-white/20'}`}>{subtitle}</p>

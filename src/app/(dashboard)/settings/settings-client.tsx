@@ -2,37 +2,27 @@
 
 import { useState, useEffect } from "react";
 import { useAuth } from "@/lib/firebase/auth";
+import { useData } from "@/lib/DataContext";
 import { updateUserPreferences } from "@/lib/firebase/firestore";
-import { BASE_EXPENSE_CATEGORIES, BASE_INCOME_CATEGORIES, EXPENSE_REMAP, INCOME_REMAP } from "@/lib/constants";
-import { Save, User, CheckCircle2, Hash, ArrowDownRight, ArrowUpRight, Plus, X, ShieldCheck, Key, Lock, AlertCircle } from "lucide-react";
+import {
+  BASE_EXPENSE_CATEGORIES,
+  BASE_INCOME_CATEGORIES,
+  INCOME_REMAP,
+  MIGRATION_VERSION,
+  normalizeExpenseCategories,
+  normalizeIncomeCategories,
+  REMOVED_INCOME_CATEGORIES,
+} from "@/lib/constants";
+import { Save, User, CheckCircle2, Hash, ArrowDownRight, ArrowUpRight, Plus, X, ShieldCheck, Key, Lock, AlertCircle, RotateCcw } from "lucide-react";
 import toast from "react-hot-toast";
 import ChangePinModal from "@/components/auth/ChangePinModal";
 import PageHeader from "@/components/layout/PageHeader";
 import SectionHeader from "@/components/layout/SectionHeader";
 import PageLoading from "@/components/layout/PageLoading";
 
-function remapCategories(list: string[], remap: Record<string, string>, validSet: Set<string>): string[] {
-  const seen = new Set<string>();
-  const result: string[] = [];
-  for (const cat of list) {
-    const mapped = remap[cat] ?? (validSet.has(cat) ? cat : null);
-    if (mapped && !seen.has(mapped)) {
-      seen.add(mapped);
-      result.push(mapped);
-    }
-  }
-  // Ensure all base categories are present (in order)
-  for (const cat of validSet) {
-    if (!seen.has(cat)) result.push(cat);
-  }
-  return result;
-}
-
-const VALID_EXPENSES = new Set(BASE_EXPENSE_CATEGORIES);
-const VALID_INCOME = new Set(BASE_INCOME_CATEGORIES);
-
 function SettingsContent() {
   const { user, preferences, refreshPreferences } = useAuth();
+  const { refreshPreferences: refreshDataPreferences } = useData();
   const [profileName, setProfileName] = useState("");
   const [enabledExpenses, setEnabledExpenses] = useState<string[]>([]);
   const [enabledIncome, setEnabledIncome] = useState<string[]>([]);
@@ -44,15 +34,34 @@ function SettingsContent() {
   const [activeTab, setActiveTab] = useState<"profile" | "categories" | "security">("profile");
   const [isPinModalOpen, setIsPinModalOpen] = useState(false);
 
+  const [savedSnapshot, setSavedSnapshot] = useState({
+    profileName: "",
+    expenses: [] as string[],
+    income: [] as string[],
+  });
+
   useEffect(() => {
     if (preferences) {
-      setProfileName(preferences.customDisplayName || user?.displayName || "");
+      const name = preferences.customDisplayName || user?.displayName || "";
+      const isMigrated = (preferences.migrationVersion ?? 0) >= MIGRATION_VERSION;
+      const hasLegacyIncomeTags = (preferences.enabledIncomeCategories ?? []).some(
+        (c) => REMOVED_INCOME_CATEGORIES.has(c) || c in INCOME_REMAP
+      );
       const rawExpenses = preferences.enabledExpenseCategories || BASE_EXPENSE_CATEGORIES;
       const rawIncome = preferences.enabledIncomeCategories || BASE_INCOME_CATEGORIES;
-      setEnabledExpenses(remapCategories(rawExpenses, EXPENSE_REMAP, VALID_EXPENSES));
-      setEnabledIncome(remapCategories(rawIncome, INCOME_REMAP, VALID_INCOME));
+      const exp = normalizeExpenseCategories(rawExpenses, !isMigrated);
+      const inc = normalizeIncomeCategories(rawIncome, !isMigrated || hasLegacyIncomeTags);
+      setProfileName(name);
+      setEnabledExpenses(exp);
+      setEnabledIncome(inc);
+      setSavedSnapshot({ profileName: name, expenses: exp, income: inc });
     }
   }, [preferences, user]);
+
+  const hasUnsavedChanges =
+    profileName !== savedSnapshot.profileName ||
+    JSON.stringify(enabledExpenses) !== JSON.stringify(savedSnapshot.expenses) ||
+    JSON.stringify(enabledIncome) !== JSON.stringify(savedSnapshot.income);
 
 
   const handleSave = async () => {
@@ -64,9 +73,10 @@ function SettingsContent() {
       await updateUserPreferences(user.uid, {
         customDisplayName: profileName,
         enabledExpenseCategories: enabledExpenses,
-        enabledIncomeCategories: enabledIncome
+        enabledIncomeCategories: enabledIncome,
+        migrationVersion: MIGRATION_VERSION,
       });
-      await refreshPreferences();
+      await Promise.all([refreshPreferences(), refreshDataPreferences()]);
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
     } catch (error) {
@@ -96,31 +106,47 @@ function SettingsContent() {
 
   const removeCategory = (type: 'expense' | 'income', category: string) => {
     const list = type === 'expense' ? enabledExpenses : enabledIncome;
+    if (list.length <= 1) {
+      toast.error("Keep at least one category enabled");
+      return;
+    }
     const setList = type === 'expense' ? setEnabledExpenses : setEnabledIncome;
     setList(list.filter(c => c !== category));
   };
 
   return (
-    <div className="flex flex-col space-y-10 max-w-7xl mx-auto px-4 lg:px-0 pb-32">
+    <div className="flex flex-col space-y-5 md:space-y-6 w-full pb-24">
 
       <PageHeader
         category="System Configuration"
-        title={<>Preferences <span className="text-primary italic font-serif">&</span> Control</>}
+        title={<>Preferences <span className="text-primary italic">&amp;</span> Control</>}
         subtitle="Fine-tune your financial intelligence matrix."
         actions={
-          <button
-            onClick={handleSave}
-            disabled={saving}
-            className="flex items-center justify-center gap-3 bg-on-surface text-surface hover:scale-[1.02] active:scale-95 px-8 py-4 rounded-2xl transition-all font-black uppercase tracking-[0.15em] text-[10px] shadow-2xl disabled:opacity-50 group"
-          >
-            {saving ? (
-              <div className="h-4 w-4 animate-spin rounded-full border-b-2 border-surface"></div>
-            ) : success ? (
-              <><CheckCircle2 className="h-4 w-4" /> Changes Applied</>
-            ) : (
-              <><Save className="h-4 w-4 group-hover:rotate-12 transition-transform" /> Commit Changes</>
+          <div className="flex items-center gap-3">
+            {hasUnsavedChanges && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-[10px] font-black uppercase tracking-wider text-amber-300">
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" />
+                Unsaved
+              </span>
             )}
-          </button>
+            <button
+              onClick={handleSave}
+              disabled={saving}
+              className={`flex items-center justify-center gap-3 hover:scale-[1.02] active:scale-95 px-8 py-4 rounded-2xl transition-all font-black uppercase tracking-[0.15em] text-[10px] shadow-2xl disabled:opacity-50 group cursor-pointer ${
+                hasUnsavedChanges
+                  ? "bg-primary text-slate-950 shadow-glow-primary"
+                  : "bg-on-surface text-surface"
+              }`}
+            >
+              {saving ? (
+                <div className="h-4 w-4 animate-spin rounded-full border-b-2 border-surface"></div>
+              ) : success ? (
+                <><CheckCircle2 className="h-4 w-4" /> Changes Applied</>
+              ) : (
+                <><Save className="h-4 w-4 group-hover:rotate-12 transition-transform" /> Commit Changes</>
+              )}
+            </button>
+          </div>
         }
       />
 
@@ -210,6 +236,16 @@ function SettingsContent() {
                 <SectionHeader
                   title="Outflow Categories"
                   icon={<ArrowUpRight className="h-4 w-4" />}
+                  actions={
+                    <button
+                      type="button"
+                      onClick={() => setEnabledExpenses([...BASE_EXPENSE_CATEGORIES])}
+                      className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.15em] text-white/40 hover:text-primary transition-colors cursor-pointer"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      Restore Defaults
+                    </button>
+                  }
                 />
 
                 <div className="flex flex-wrap gap-3">
@@ -247,11 +283,21 @@ function SettingsContent() {
                 </div>
               </section>
 
-              {/* Inflow Categories */}
+              {/* Credit Categories */}
               <section className="glass-card rounded-[1.5rem] p-5 md:p-8 space-y-6 bg-white/[0.01]">
                 <SectionHeader
-                  title="Inflow Categories"
+                  title="Credit Categories"
                   icon={<ArrowDownRight className="h-4 w-4" />}
+                  actions={
+                    <button
+                      type="button"
+                      onClick={() => setEnabledIncome([...BASE_INCOME_CATEGORIES])}
+                      className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.15em] text-white/40 hover:text-secondary transition-colors cursor-pointer"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      Restore Defaults
+                    </button>
+                  }
                 />
 
                 <div className="flex flex-wrap gap-3">

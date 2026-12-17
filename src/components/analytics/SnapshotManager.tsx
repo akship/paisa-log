@@ -1,13 +1,11 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { PortfolioSnapshot, deletePortfolioSnapshot } from "@/lib/firebase/firestore";
+import { PortfolioSnapshot } from "@/lib/firebase/firestore";
 import { formatINR } from "@/lib/utils";
-import { Edit2, Trash2, Calendar, History, ShieldAlert, ChevronDown, List } from "lucide-react";
-import { toast } from "react-hot-toast";
+import { Calendar, History, ShieldAlert, ChevronDown, SlidersHorizontal } from "lucide-react";
 import EditSnapshotModal from "./EditSnapshotModal";
 import { usePortfolio } from "@/lib/PortfolioContext";
-import { useModal } from "@/lib/ModalContext";
 import { Loader2 } from "lucide-react";
 import { format } from "date-fns";
 
@@ -18,7 +16,6 @@ interface Props {
 
 export default function SnapshotManager({ history, encryptionKey }: Props) {
   const { historyLimit, loadFullHistory, portfolioLoading } = usePortfolio();
-  const { confirm } = useModal();
   const [editingSnapshot, setEditingSnapshot] = useState<PortfolioSnapshot | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [isExpanding, setIsExpanding] = useState(false);
@@ -27,24 +24,6 @@ export default function SnapshotManager({ history, encryptionKey }: Props) {
     () => [...history].sort((a, b) => b.monthYear.localeCompare(a.monthYear)),
     [history]
   );
-
-  const handleDelete = (id: string, month: string) => {
-    confirm({
-      title: "Expunge Snapshot",
-      message: `Are you sure you want to permanently delete the snapshot for ${month}? This action cannot be undone.`,
-      confirmText: "Delete Snapshot",
-      variant: "danger",
-      onConfirm: async () => {
-        try {
-          await deletePortfolioSnapshot(id);
-          toast.success(`Snapshot for ${month} deleted`);
-        } catch (err) {
-          toast.error("Failed to delete snapshot");
-          console.error(err);
-        }
-      }
-    });
-  };
 
   const handleShowMore = () => {
     setIsExpanding(true);
@@ -95,7 +74,14 @@ export default function SnapshotManager({ history, encryptionKey }: Props) {
                 </div>
   
                 {!isLocked && (
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-8 px-4 py-3 bg-white/[0.02] rounded-2xl border border-white/5">
+                  <div
+                    className={`grid grid-cols-2 ${
+                      s.ledgerSummary?.untrackedExpense !== null &&
+                      s.ledgerSummary?.untrackedExpense !== undefined
+                        ? "md:grid-cols-5"
+                        : "md:grid-cols-4"
+                    } gap-4 md:gap-8 px-4 py-3 bg-white/[0.02] rounded-2xl border border-white/5`}
+                  >
                      <div className="flex flex-col">
                         <span className="text-[8px] font-black text-white/20 uppercase tracking-widest">Liquid</span>
                         <span className="text-xs font-bold text-white/70">{formatINR(s.liquid)}</span>
@@ -112,6 +98,21 @@ export default function SnapshotManager({ history, encryptionKey }: Props) {
                         <span className="text-[8px] font-black text-rose-500/40 uppercase tracking-widest">Owe</span>
                         <span className="text-xs font-bold text-rose-500/60">{formatINR(s.liabilities)}</span>
                      </div>
+                     {s.ledgerSummary?.untrackedExpense !== null &&
+                       s.ledgerSummary?.untrackedExpense !== undefined && (
+                         <div className="flex flex-col">
+                           <span className="text-[8px] font-black text-amber-400/50 uppercase tracking-widest">Untracked</span>
+                           <span
+                             className={`text-xs font-bold ${
+                               s.ledgerSummary.untrackedExpense > 0
+                                 ? "text-rose-400"
+                                 : "text-emerald-400"
+                             }`}
+                           >
+                             {formatINR(s.ledgerSummary.untrackedExpense)}
+                           </span>
+                         </div>
+                       )}
                   </div>
                 )}
                   <div className="flex items-center gap-3">
@@ -126,21 +127,13 @@ export default function SnapshotManager({ history, encryptionKey }: Props) {
                     </button>
                   )}
                   <button
-                    onClick={() => !isLocked && setEditingSnapshot(s)}
-                    disabled={isLocked}
-                    className={`p-3 rounded-2xl bg-white/5 transition-all ${isLocked ? 'opacity-20 cursor-not-allowed' : 'text-white/40 hover:text-white hover:bg-blue-500/20 hover:border-blue-500/30 border border-transparent cursor-pointer'}`}
-                    title={isLocked ? "Cannot edit locked data" : "Adjust Weights"}
-                    aria-label={`Edit snapshot for ${s.monthYear}`}
+                    onClick={() => s.id && setEditingSnapshot(s)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-white/5 text-white/60 hover:text-white hover:bg-blue-500/20 hover:border-blue-500/30 border border-white/10 text-[10px] font-black uppercase tracking-[0.15em] transition-all cursor-pointer"
+                    title="Manage Snapshot"
+                    aria-label={`Manage snapshot for ${s.monthYear}`}
                   >
-                    <Edit2 className="h-4 w-4" />
-                  </button>
-                  <button
-                    onClick={() => s.id && handleDelete(s.id, s.monthYear)}
-                    className="p-3 rounded-2xl bg-white/5 text-white/40 hover:text-rose-500 hover:bg-rose-500/20 hover:border-rose-500/30 border border-transparent transition-all cursor-pointer"
-                    title="Expunge Snapshot"
-                    aria-label={`Delete snapshot for ${s.monthYear}`}
-                  >
-                    <Trash2 className="h-4 w-4" />
+                    <SlidersHorizontal className="h-3.5 w-3.5" />
+                    <span>Manage</span>
                   </button>
                 </div>
               </div>
